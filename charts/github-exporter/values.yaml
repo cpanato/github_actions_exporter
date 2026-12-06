@@ -9,6 +9,8 @@ labels: {}
 config:
   org: ""
   pollSeconds: 30
+  # -- Omit the branch label from workflow metrics to reduce series cardinality.
+  omitBranchLabel: false
 
 secret:
   existingSecretName: ""
@@ -19,8 +21,8 @@ deployment:
   replicaCount: 1
   image:
     repository: ghcr.io/cpanato/github_actions_exporter
-    tag: v0.11.0
-    digest: sha256:10f6fae56fe67dc62d01cd1905316ad5ac956b3313d1b1fb534cd83996ac752e
+    tag: v0.12.0
+    digest: sha256:0bf61112fd4b9fde6d1b8f910a74ac7e299911191f5f84d1a071b1f4fe18c242
     pullPolicy: IfNotPresent
 
   podLabels: {}

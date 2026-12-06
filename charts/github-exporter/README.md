@@ -1,6 +1,6 @@
 # github-exporter
 
-![Version: 0.5.0](https://img.shields.io/badge/Version-0.5.0-informational?style=flat-square) ![AppVersion: 0.11.0](https://img.shields.io/badge/AppVersion-0.11.0-informational?style=flat-square)
+![Version: 0.6.0](https://img.shields.io/badge/Version-0.6.0-informational?style=flat-square) ![AppVersion: 0.12.0](https://img.shields.io/badge/AppVersion-0.12.0-informational?style=flat-square)
 
 GitHub exporter
 
@@ -16,13 +16,14 @@ GitHub exporter
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
+| config.omitBranchLabel | bool | `false` | Omit the branch label from workflow metrics to reduce series cardinality. |
 | config.org | string | `""` |  |
 | config.pollSeconds | int | `30` |  |
 | deployment.affinity | object | `{}` |  |
-| deployment.image.digest | string | `"sha256:10f6fae56fe67dc62d01cd1905316ad5ac956b3313d1b1fb534cd83996ac752e"` |  |
+| deployment.image.digest | string | `"sha256:0bf61112fd4b9fde6d1b8f910a74ac7e299911191f5f84d1a071b1f4fe18c242"` |  |
 | deployment.image.pullPolicy | string | `"IfNotPresent"` |  |
 | deployment.image.repository | string | `"ghcr.io/cpanato/github_actions_exporter"` |  |
-| deployment.image.tag | string | `"v0.11.0"` |  |
+| deployment.image.tag | string | `"v0.12.0"` |  |
 | deployment.nodeSelector | object | `{}` |  |
 | deployment.podAnnotations | object | `{}` |  |
 | deployment.podLabels | object | `{}` |  |

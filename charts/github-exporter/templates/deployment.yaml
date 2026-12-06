@@ -40,6 +40,9 @@ spec:
           - --gh.github-webhook-token=$(GITHUB_WEBHOOK_TOKEN)
           - --gh.github-org={{ .Values.config.org }}
           - --gh.billing-poll-seconds={{ .Values.config.pollSeconds }}
+          {{- if .Values.config.omitBranchLabel }}
+          - --metrics.omit-branch-label
+          {{- end }}
           envFrom:
             - secretRef:
                 {{- if not .Values.secret.existingSecretName }}
