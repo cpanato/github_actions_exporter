@@ -35,7 +35,7 @@ var (
 		[]string{"org", "user", "host_type"},
 	)
 
-	// The enterprise label is always empty: only organizations are polled.
+	// Either the enterprise or the org label is empty, depending on who owns the runners.
 	actionsRunners = prometheus.NewGaugeVec(prometheus.GaugeOpts{
 		Name: "actions_runners",
 		Help: "Number of self-hosted runners by runner group and state.",

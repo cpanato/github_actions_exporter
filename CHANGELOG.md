@@ -1,3 +1,7 @@
+## Unreleased
+
+- Add self-hosted runner metrics for enterprises (#14), with `--gh.github-enterprise` (`GITHUB_ENTERPRISE`). The API token must be a classic token with the `manage_runners:enterprise` scope.
+
 ## 0.13.0 / 2026-12-26
 
 - Add self-hosted runner metrics for organizations (#322, #324).

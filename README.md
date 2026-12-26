@@ -4,7 +4,7 @@ Prometheus exporter exposing [GitHub Actions](https://github.com/features/action
 
 - workflow job and workflow run metrics (durations, queue time, status counts), built from GitHub webhook events
 - GitHub Actions billing metrics (minutes used, paid and per runner type), polled from the GitHub API
-- self-hosted runner metrics (online/offline and idle/busy runners per runner group of an organization), polled from the GitHub API
+- self-hosted runner metrics (online/offline and idle/busy runners per runner group of an organization or an enterprise), polled from the GitHub API
 
 ## Getting Started
 
@@ -45,14 +45,19 @@ Webhook metrics:
 
 Each branch adds its own series to these metrics, and the exporter keeps them until it restarts. With many short-lived branches (pull requests, merge queue refs) this can add up to a lot of series. Use `--metrics.omit-branch-label` to drop the `branch` label from all five metrics, so every branch of a workflow counts towards the same series.
 
-Self-hosted runner metrics, only exported with `--gh.runners-poll-seconds`, `--gh.github-org` and `--gh.github-api-token`:
+Self-hosted runner metrics, only exported with `--gh.runners-poll-seconds`, `--gh.github-api-token`, and `--gh.github-org`, `--gh.github-enterprise` or both:
 
 | Metric | Type | Labels | Description |
 |--------|------|--------|-------------|
-| `actions_runners` | gauge | `enterprise`, `org`, `runner_group`, `status`, `busy` | Number of self-hosted runners by runner group, `status` (`online`, `offline`) and `busy` (`true`, `false`). States without runners are reported as 0. `enterprise` is always empty for now. |
+| `actions_runners` | gauge | `enterprise`, `org`, `runner_group`, `status`, `busy` | Number of self-hosted runners by runner group, `status` (`online`, `offline`) and `busy` (`true`, `false`). States without runners are reported as 0. Only the label of the owner of the runners is set, `enterprise` or `org`. |
 | `actions_runners_last_success_timestamp_seconds` | gauge | `enterprise`, `org` | Unix time of the last successful poll. When a poll fails, `actions_runners` keeps its last values. |
 
-The token needs read access to the self-hosted runners of the organization: the `Self-hosted runners` organization permission for fine-grained tokens and GitHub Apps, or the `admin:org` scope for classic tokens.
+The token needs access to the self-hosted runners:
+
+- For an organization, the `Self-hosted runners` organization permission (read) for fine-grained tokens and GitHub Apps, or the `admin:org` scope for classic tokens.
+- For an enterprise, a classic token with the `manage_runners:enterprise` scope. GitHub does not accept other tokens. The same token is used for the organization, so it needs both scopes to poll both.
+
+GitHub also lists the runner groups that an enterprise shares with an organization as groups of that organization. When polling both, do not add up their runners, as the shared ones would count twice.
 
 Each poll lists the runner groups and then the runners of each group, so it makes one request per group, plus one for the list of groups. Groups with more than 100 runners need one request per 100 runners. For example, 10 groups polled every 60 seconds use about 660 requests per hour of the token's rate limit.
 
@@ -81,7 +86,7 @@ histogram_quantile(0.95, sum by (le, runner_group) (rate(workflow_job_duration_s
 Runner groups without an idle runner:
 
 ```promql
-sum by (org, runner_group) (actions_runners{status="online", busy="false"}) == 0
+sum by (enterprise, org, runner_group) (actions_runners{status="online", busy="false"}) == 0
 ```
 
 Runner metrics that were not updated for 10 minutes:
@@ -101,6 +106,7 @@ time() - actions_runners_last_success_timestamp_seconds > 600
 | `--gh.github-webhook-token` | `GITHUB_WEBHOOK_TOKEN` | | GitHub webhook secret (required). |
 | `--gh.github-api-token` | `GITHUB_API_TOKEN` | | GitHub API token, only needed for the billing and self-hosted runner metrics. |
 | `--gh.github-org` | `GITHUB_ORG` | | GitHub organization to collect the billing and self-hosted runner metrics for. |
+| `--gh.github-enterprise` | `GITHUB_ENTERPRISE` | | GitHub Enterprise slug to collect the self-hosted runner metrics for. |
 | `--gh.github-user` | | | GitHub user to collect the billing metrics for. |
 | `--gh.billing-poll-seconds` | `BILLING_POLL_SECONDS` | `5` | Frequency at which to poll the billing API. |
 | `--gh.github-api-url` | `GITHUB_API_URL` | `https://api.github.com/` | Base URL of the GitHub API, e.g. `https://github.example.com/api/v3/` for GitHub Enterprise Server. |
