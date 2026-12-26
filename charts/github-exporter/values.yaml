@@ -11,6 +11,9 @@ config:
   pollSeconds: 30
   # -- Omit the branch label from workflow metrics to reduce series cardinality.
   omitBranchLabel: false
+  # -- Seconds between polls of the self-hosted runners of the organization. 0 disables it.
+  # The GitHub token needs read access to the self-hosted runners.
+  runnersPollSeconds: 0
 
 secret:
   existingSecretName: ""
@@ -21,8 +24,8 @@ deployment:
   replicaCount: 1
   image:
     repository: ghcr.io/cpanato/github_actions_exporter
-    tag: v0.12.0
-    digest: sha256:0bf61112fd4b9fde6d1b8f910a74ac7e299911191f5f84d1a071b1f4fe18c242
+    tag: v0.13.0
+    digest: sha256:3bdeb2f1b6941041620cb7f7d663a2291a7172c71b751b0d0b8e90bea9923f38
     pullPolicy: IfNotPresent
 
   podLabels: {}

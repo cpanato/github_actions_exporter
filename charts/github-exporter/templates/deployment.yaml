@@ -43,6 +43,9 @@ spec:
           {{- if .Values.config.omitBranchLabel }}
           - --metrics.omit-branch-label
           {{- end }}
+          {{- if .Values.config.runnersPollSeconds }}
+          - --gh.runners-poll-seconds={{ .Values.config.runnersPollSeconds }}
+          {{- end }}
           envFrom:
             - secretRef:
                 {{- if not .Values.secret.existingSecretName }}
