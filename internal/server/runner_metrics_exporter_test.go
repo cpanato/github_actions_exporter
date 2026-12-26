@@ -33,6 +33,7 @@ func newTestRunnerExporter(t *testing.T, handler http.Handler) *RunnerMetricsExp
 
 	exporter := NewRunnerMetricsExporter(slog.New(slog.DiscardHandler), Opts{
 		GitHubOrg:             "test-org",
+		GitHubEnterprise:      "test-enterprise",
 		GitHubAPIToken:        "token",
 		GitHubAPIURL:          ts.URL,
 		RunnersAPIPollSeconds: 3600,
@@ -47,11 +48,11 @@ func respond(body string) http.HandlerFunc {
 	}
 }
 
-func runnersValue(group, status, busy string) float64 {
-	return testutil.ToFloat64(actionsRunners.WithLabelValues("", "test-org", group, status, busy))
+func onlineRunners(group, busy string) float64 {
+	return testutil.ToFloat64(actionsRunners.WithLabelValues("", "test-org", group, "online", busy))
 }
 
-func Test_RunnerMetricsExporter_collectOrgRunners(t *testing.T) {
+func Test_runnersPoller_collect(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc(groupsPath, respond(`{"total_count":2,"runner_groups":[{"id":1,"name":"Default"},{"id":2,"name":"empty"}]}`))
 	mux.HandleFunc(groupsPath+"/2/runners", respond(`{"total_count":0,"runners":[]}`))
@@ -70,9 +71,9 @@ func Test_RunnerMetricsExporter_collectOrgRunners(t *testing.T) {
 			{"id":2,"status":"online","busy":false},
 			{"id":3,"status":"online","busy":true}]}`))
 	})
-	exporter := newTestRunnerExporter(t, mux)
+	poller := newTestRunnerExporter(t, mux).orgPoller()
 
-	exporter.collectOrgRunners(t.Context())
+	poller.collect(t.Context())
 
 	require.NoError(t, testutil.CollectAndCompare(actionsRunners, strings.NewReader(`
 # HELP actions_runners Number of self-hosted runners by runner group and state.
@@ -90,24 +91,57 @@ actions_runners{busy="true",enterprise="",org="test-org",runner_group="empty",st
 	assert.InDelta(t, 4321, testutil.ToFloat64(githubAPIRateLimitRemaining.WithLabelValues("core")), 0)
 }
 
-func Test_RunnerMetricsExporter_collectOrgRunners_DropsRemovedGroups(t *testing.T) {
+func Test_runnersPoller_collect_EnterpriseAndOrg(t *testing.T) {
+	enterpriseGroups := `{"runner_groups":[{"id":7,"name":"Default"}]}`
+	mux := http.NewServeMux()
+	mux.HandleFunc(groupsPath, respond(`{"runner_groups":[{"id":1,"name":"Default"}]}`))
+	mux.HandleFunc(runnersPath, respond(`{"runners":[{"id":1,"status":"online","busy":false}]}`))
+	mux.HandleFunc("/enterprises/test-enterprise/actions/runner-groups", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(enterpriseGroups))
+	})
+	mux.HandleFunc("/enterprises/test-enterprise/actions/runner-groups/7/runners", respond(`{"runners":[
+		{"id":2,"status":"online","busy":true},
+		{"id":3,"status":"online","busy":true}]}`))
+	exporter := newTestRunnerExporter(t, mux)
+	org, enterprise := exporter.orgPoller(), exporter.enterprisePoller()
+
+	org.collect(t.Context())
+	enterprise.collect(t.Context())
+
+	enterpriseBusy := func() float64 {
+		return testutil.ToFloat64(actionsRunners.WithLabelValues("test-enterprise", "", "Default", "online", "true"))
+	}
+	assert.Equal(t, 8, testutil.CollectAndCount(actionsRunners))
+	assert.InDelta(t, 2, enterpriseBusy(), 0)
+	assert.InDelta(t, 1, onlineRunners("Default", "false"), 0)
+	assert.Zero(t, onlineRunners("Default", "true"))
+	assert.Equal(t, 2, testutil.CollectAndCount(actionsRunnersLastSuccess))
+
+	// A group removed from the enterprise does not drop the group of the org with the same name.
+	enterpriseGroups = `{"runner_groups":[]}`
+	enterprise.collect(t.Context())
+	assert.Equal(t, 4, testutil.CollectAndCount(actionsRunners))
+	assert.InDelta(t, 1, onlineRunners("Default", "false"), 0)
+}
+
+func Test_runnersPoller_collect_DropsRemovedGroups(t *testing.T) {
 	groups := `{"runner_groups":[{"id":1,"name":"kept"},{"id":2,"name":"removed"}]}`
 	mux := http.NewServeMux()
 	mux.HandleFunc(groupsPath, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(groups)) })
 	mux.HandleFunc(runnersPath, respond(`{"runners":[]}`))
 	mux.HandleFunc(groupsPath+"/2/runners", respond(`{"runners":[]}`))
-	exporter := newTestRunnerExporter(t, mux)
+	poller := newTestRunnerExporter(t, mux).orgPoller()
 
-	exporter.collectOrgRunners(t.Context())
+	poller.collect(t.Context())
 	assert.Equal(t, 8, testutil.CollectAndCount(actionsRunners))
 
 	groups = `{"runner_groups":[{"id":1,"name":"kept"}]}`
-	exporter.collectOrgRunners(t.Context())
+	poller.collect(t.Context())
 	assert.Equal(t, 4, testutil.CollectAndCount(actionsRunners))
-	assert.Zero(t, runnersValue("kept", "online", "false"))
+	assert.Zero(t, onlineRunners("kept", "false"))
 }
 
-func Test_RunnerMetricsExporter_collectOrgRunners_APIErrorKeepsMetrics(t *testing.T) {
+func Test_runnersPoller_collect_APIErrorKeepsMetrics(t *testing.T) {
 	rateLimited := func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("X-RateLimit-Limit", "5000")
 		w.Header().Set("X-RateLimit-Remaining", "0")
@@ -126,12 +160,12 @@ func Test_RunnerMetricsExporter_collectOrgRunners_APIErrorKeepsMetrics(t *testin
 			mux := http.NewServeMux()
 			mux.HandleFunc(groupsPath, tc.groups)
 			mux.HandleFunc(runnersPath, tc.runners)
-			exporter := newTestRunnerExporter(t, mux)
+			poller := newTestRunnerExporter(t, mux).orgPoller()
 			actionsRunners.WithLabelValues("", "test-org", "Default", "online", "false").Set(42)
 
-			exporter.collectOrgRunners(t.Context())
+			poller.collect(t.Context())
 
-			assert.InDelta(t, 42, runnersValue("Default", "online", "false"), 0)
+			assert.InDelta(t, 42, onlineRunners("Default", "false"), 0)
 			assert.Equal(t, 1, testutil.CollectAndCount(actionsRunners))
 			assert.Zero(t, testutil.CollectAndCount(actionsRunnersLastSuccess))
 		})
@@ -157,25 +191,26 @@ func Test_RunnerMetricsExporter_StartOrgRunners_PollsAtStartAndStops(t *testing.
 	cancel()
 
 	assert.Eventually(t, func() bool {
-		return strings.Contains(logs.String(), "stopped polling for org runner metrics")
+		return strings.Contains(logs.String(), "stopped polling for runner metrics")
 	}, 5*time.Second, 10*time.Millisecond)
 	assert.NotContains(t, logs.String(), "level=ERROR")
 }
 
-func Test_RunnerMetricsExporter_StartOrgRunners_NotConfigured(t *testing.T) {
+func Test_RunnerMetricsExporter_Start_NotConfigured(t *testing.T) {
 	for name, tc := range map[string]struct {
 		opts Opts
 		want string
 	}{
-		"disabled": {opts: Opts{GitHubOrg: "o", GitHubAPIToken: "t"}, want: "runners polling not enabled"},
-		"negative": {opts: Opts{GitHubOrg: "o", GitHubAPIToken: "t", RunnersAPIPollSeconds: -1}, want: "runners polling not enabled"},
+		"disabled": {opts: Opts{GitHubOrg: "o", GitHubEnterprise: "e", GitHubAPIToken: "t"}, want: "runners polling not enabled"},
+		"negative": {opts: Opts{GitHubOrg: "o", GitHubEnterprise: "e", GitHubAPIToken: "t", RunnersAPIPollSeconds: -1}, want: "runners polling not enabled"},
 		"no org":   {opts: Opts{GitHubAPIToken: "t", RunnersAPIPollSeconds: 60}, want: "github org not configured"},
-		"no token": {opts: Opts{GitHubOrg: "o", RunnersAPIPollSeconds: 60}, want: "github token not configured"},
-		"bad url":  {opts: Opts{GitHubOrg: "o", GitHubAPIToken: "t", RunnersAPIPollSeconds: 60, GitHubAPIURL: "://"}, want: "github client not initialized"},
+		"no token": {opts: Opts{GitHubOrg: "o", GitHubEnterprise: "e", RunnersAPIPollSeconds: 60}, want: "github token not configured"},
+		"bad url":  {opts: Opts{GitHubOrg: "o", GitHubEnterprise: "e", GitHubAPIToken: "t", RunnersAPIPollSeconds: 60, GitHubAPIURL: "://"}, want: "github client not initialized"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			exporter := NewRunnerMetricsExporter(slog.New(slog.DiscardHandler), tc.opts)
 			assert.EqualError(t, exporter.StartOrgRunners(t.Context()), tc.want)
+			assert.EqualError(t, exporter.StartEnterpriseRunners(t.Context()), strings.Replace(tc.want, "org", "enterprise", 1))
 		})
 	}
 }

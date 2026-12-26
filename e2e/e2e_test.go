@@ -72,6 +72,10 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		body = map[string]any{"total_count": len(f.runners), "runners": f.runners}
+	case "/api/v3/enterprises/e2e-enterprise/actions/runner-groups":
+		body = map[string]any{"total_count": 1, "runner_groups": []map[string]any{{"id": 7, "name": "Default"}}}
+	case "/api/v3/enterprises/e2e-enterprise/actions/runner-groups/7/runners":
+		body = map[string]any{"total_count": 1, "runners": []runner{{ID: 2, Name: "runner-2", OS: "Linux", Status: "online", Busy: true}}}
 	case "/api/v3/organizations/e2e-org/settings/billing/usage":
 		f.billingCalls++
 		body = map[string]any{"usageItems": []any{}}
@@ -201,9 +205,12 @@ func waitForMetrics(t *testing.T, url string, timeout time.Duration, step string
 func Test_RunnerLifecycle(t *testing.T) {
 	r := runner{ID: 1, Name: "runner-1", OS: "Linux", Status: "online"}
 	gh := &fakeGitHub{runners: []runner{r}}
-	url := startExporter(t, gh.start(t), apiToken, fakeOrg, "--gh.runners-poll-seconds=1", "--gh.billing-poll-seconds=1")
+	url := startExporter(t, gh.start(t), apiToken, fakeOrg, "--gh.github-enterprise=e2e-enterprise", "--gh.runners-poll-seconds=1", "--gh.billing-poll-seconds=1")
 
 	waitForMetrics(t, url, waitFor, "idle", runnersMetrics(fakeOrg, "Default", "1", "0", "0"))
+	waitForMetrics(t, url, waitFor, "enterprise", []string{
+		`actions_runners{busy="true",enterprise="e2e-enterprise",org="",runner_group="Default",status="online"} 1` + "\n",
+	})
 	metrics := scrape(url)
 	assert.Contains(t, metrics, `github_api_rate_limit_remaining{resource="core"} 4999`)
 	assert.Contains(t, metrics, `actions_runners_last_success_timestamp_seconds{enterprise="",org="e2e-org"}`)

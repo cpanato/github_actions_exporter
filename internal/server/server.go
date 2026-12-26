@@ -25,6 +25,7 @@ type Opts struct {
 	GitHubAPIToken        string
 	GitHubOrg             string
 	GitHubUser            string
+	GitHubEnterprise      string
 	BillingAPIPollSeconds int
 	// GitHubAPIURL is the base URL of the GitHub API. Empty means github.com.
 	GitHubAPIURL string
@@ -62,9 +63,14 @@ func NewServer(logger *slog.Logger, opts Opts) *Server {
 		logger.Info("not exporting user billing", "reason", err)
 	}
 
-	err = NewRunnerMetricsExporter(logger, opts).StartOrgRunners(pollCtx)
+	runnerExporter := NewRunnerMetricsExporter(logger, opts)
+	err = runnerExporter.StartOrgRunners(pollCtx)
 	if err != nil {
 		logger.Info("not exporting org runners", "reason", err)
+	}
+	err = runnerExporter.StartEnterpriseRunners(pollCtx)
+	if err != nil {
+		logger.Info("not exporting enterprise runners", "reason", err)
 	}
 
 	muxIngress := http.NewServeMux()

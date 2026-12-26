@@ -25,9 +25,10 @@ var (
 	gitHubAPIToken              = kingpin.Flag("gh.github-api-token", "GitHub API Token.").Envar("GITHUB_API_TOKEN").Default("").String()
 	gitHubOrg                   = kingpin.Flag("gh.github-org", "GitHub Organization.").Envar("GITHUB_ORG").Default("").String()
 	gitHubUser                  = kingpin.Flag("gh.github-user", "GitHub User.").Default("").String()
+	gitHubEnterprise            = kingpin.Flag("gh.github-enterprise", "GitHub Enterprise slug, to collect the metrics of its self-hosted runners.").Envar("GITHUB_ENTERPRISE").Default("").String()
 	gitHubBillingPollingSeconds = kingpin.Flag("gh.billing-poll-seconds", "Frequency at which to poll billing API.").Envar("BILLING_POLL_SECONDS").Default("5").Int()
 	gitHubAPIURL                = kingpin.Flag("gh.github-api-url", "Base URL of the GitHub API, e.g. https://github.example.com/api/v3/ for GitHub Enterprise Server.").Envar("GITHUB_API_URL").Default("https://api.github.com/").String()
-	gitHubRunnersPollingSeconds = kingpin.Flag("gh.runners-poll-seconds", "Frequency at which to poll the self-hosted runners API of the organization. 0 disables it.").Envar("RUNNERS_POLL_SECONDS").Default("0").Int()
+	gitHubRunnersPollingSeconds = kingpin.Flag("gh.runners-poll-seconds", "Frequency at which to poll the self-hosted runners API of the organization and the enterprise. 0 disables it.").Envar("RUNNERS_POLL_SECONDS").Default("0").Int()
 	omitBranchLabel             = kingpin.Flag("metrics.omit-branch-label", "Omit the branch label from the workflow metrics, so all branches of a workflow share the same series.").Envar("GITHUB_METRICS_OMIT_BRANCH").Default("false").Bool()
 )
 
@@ -63,6 +64,7 @@ func main() {
 		GitHubAPIToken:        *gitHubAPIToken,
 		GitHubUser:            *gitHubUser,
 		GitHubOrg:             *gitHubOrg,
+		GitHubEnterprise:      *gitHubEnterprise,
 		BillingAPIPollSeconds: *gitHubBillingPollingSeconds,
 		GitHubAPIURL:          *gitHubAPIURL,
 		RunnersAPIPollSeconds: *gitHubRunnersPollingSeconds,
