@@ -113,39 +113,31 @@ var runnerStates = []runnerState{
 // runnerCounts is the number of runners in each state by runner group name.
 type runnerCounts map[string]map[runnerState]int
 
-// countOrgRunners matches the runners to their groups locally, which needs far fewer
-// requests than listing the runners of every group.
+// countOrgRunners lists the runners of every group, because GitHub does not return the
+// group of a runner when listing all the runners of the organization.
 func (c *RunnerMetricsExporter) countOrgRunners(ctx context.Context, org string) (runnerCounts, error) {
 	page := github.ListOptions{PerPage: runnersPageSize}
 
-	groupNames := map[int64]string{}
 	counts := runnerCounts{}
 	for group, err := range c.GHClient.Actions.ListOrganizationRunnerGroupsIter(ctx, org, &github.ListOrgRunnerGroupOptions{ListOptions: page}) {
 		if err != nil {
 			return nil, fmt.Errorf("listing the runner groups: %w", err)
 		}
-		groupNames[group.GetID()] = group.GetName()
-		counts[group.GetName()] = map[runnerState]int{}
-	}
-
-	for runner, err := range c.GHClient.Actions.ListOrganizationRunnersIter(ctx, org, &github.ListRunnersOptions{ListOptions: page}) {
-		if err != nil {
-			return nil, fmt.Errorf("listing the runners: %w", err)
-		}
-		name, ok := groupNames[runner.GetRunnerGroupID()]
-		if !ok {
-			// The group is not visible to the token or was created after listing the groups.
-			name = strconv.FormatInt(runner.GetRunnerGroupID(), 10)
-		}
+		name := group.GetName()
 		if counts[name] == nil {
 			counts[name] = map[runnerState]int{}
 		}
 
-		state := runnerState{status: "offline", busy: runner.GetBusy()}
-		if runner.GetStatus() == "online" {
-			state.status = "online"
+		for runner, err := range c.GHClient.Actions.ListRunnerGroupRunnersIter(ctx, org, group.GetID(), &page) {
+			if err != nil {
+				return nil, fmt.Errorf("listing the runners of the group %q: %w", name, err)
+			}
+			state := runnerState{status: "offline", busy: runner.GetBusy()}
+			if runner.GetStatus() == "online" {
+				state.status = "online"
+			}
+			counts[name][state]++
 		}
-		counts[name][state]++
 	}
 
 	return counts, nil

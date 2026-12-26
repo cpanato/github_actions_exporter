@@ -26,13 +26,13 @@ const (
 	tick     = 100 * time.Millisecond
 )
 
+// runner has the fields that GitHub returns. They do not include the runner group.
 type runner struct {
-	ID            int64  `json:"id"`
-	RunnerGroupID int64  `json:"runner_group_id"`
-	Name          string `json:"name"`
-	OS            string `json:"os"`
-	Status        string `json:"status"`
-	Busy          bool   `json:"busy"`
+	ID     int64  `json:"id"`
+	Name   string `json:"name"`
+	OS     string `json:"os"`
+	Status string `json:"status"`
+	Busy   bool   `json:"busy"`
 }
 
 // fakeGitHub serves the API endpoints that the exporter polls.
@@ -64,7 +64,7 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
 	case "/api/v3/orgs/e2e-org/actions/runner-groups":
 		body = map[string]any{"total_count": 1, "runner_groups": []map[string]any{{"id": 1, "name": "Default"}}}
-	case "/api/v3/orgs/e2e-org/actions/runners":
+	case "/api/v3/orgs/e2e-org/actions/runner-groups/1/runners":
 		f.runnerCalls++
 		if f.failing {
 			w.WriteHeader(http.StatusInternalServerError)
@@ -191,7 +191,7 @@ func waitForMetrics(t *testing.T, url, step string, want []string) {
 }
 
 func Test_RunnerLifecycle(t *testing.T) {
-	r := runner{ID: 1, RunnerGroupID: 1, Name: "runner-1", OS: "Linux", Status: "online"}
+	r := runner{ID: 1, Name: "runner-1", OS: "Linux", Status: "online"}
 	gh := &fakeGitHub{runners: []runner{r}}
 	url := startExporter(t, gh, "--gh.runners-poll-seconds=1")
 
