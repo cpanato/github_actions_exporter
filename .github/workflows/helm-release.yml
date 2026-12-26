@@ -6,11 +6,15 @@ on:
       - main
     paths:
       - "charts/**"
+  # Publishes the current chart versions to the OCI registry again, from their GitHub releases.
+  workflow_dispatch:
 
 permissions: {}
 
 jobs:
   release:
+    if: github.ref == 'refs/heads/main'
+
     permissions:
       contents: write
       packages: write
@@ -34,9 +38,11 @@ jobs:
         uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
 
       - name: Run chart-releaser
+        if: github.event_name == 'push'
         uses: helm/chart-releaser-action@92c6b97fa9f664492a2592e0d1d80bc6bf378957 # v1.9.0
         with:
           mark_as_latest: false
+          skip_existing: true
         env:
           CR_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
 
@@ -51,14 +57,35 @@ jobs:
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
       - name: Publish and Sign OCI Charts
+        shell: bash
         run: |
-          for chart in `find .cr-release-packages -name '*.tgz' -print`; do
-            echo "Processing chart: ${chart}"
-            helm push ${chart} oci://ghcr.io/${GITHUB_REPOSITORY} |& tee helm-push-output.log
-            file_name=${chart##*/}
-            chart_name=${file_name%-*}
-            digest=$(awk -F "[, ]+" '/Digest/{print $NF}' < helm-push-output.log)
-            cosign sign "ghcr.io/${GITHUB_REPOSITORY}/${chart_name}@${digest}"
+          mkdir oci-charts
+          for chart_dir in charts/*/; do
+            name=$(helm show chart "${chart_dir}" | awk '/^name:/{print $2}')
+            version=$(helm show chart "${chart_dir}" | awk '/^version:/{print $2}')
+            chart="${name}-${version}"
+
+            # A new push gets another digest, so keep a version that is already there.
+            if helm pull "oci://${REGISTRY}/${name}" --version "${version}" --destination "$(mktemp -d)" > helm-output.log 2>&1; then
+              echo "${chart} is already in the registry"
+            else
+              gh release download "${chart}" --pattern "${chart}.tgz" --dir oci-charts
+              for attempt in 1 2 3 4 5; do
+                echo "Pushing ${chart}, attempt ${attempt}"
+                if helm push "oci-charts/${chart}.tgz" "oci://${REGISTRY}" 2>&1 | tee helm-output.log; then
+                  break
+                elif [[ "${attempt}" == 5 ]]; then
+                  echo "::error::Failed to push ${chart}"
+                  exit 1
+                fi
+                sleep $((attempt * 5))
+              done
+            fi
+
+            digest=$(awk '/^Digest:/{print $2}' helm-output.log)
+            cosign sign "${REGISTRY}/${name}@${digest}"
           done
         env:
           COSIGN_YES: true
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REGISTRY: ghcr.io/${{ github.repository }}
