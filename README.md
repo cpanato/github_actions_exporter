@@ -199,10 +199,20 @@ These run the exporter binary against a fake GitHub API, so they need no token. 
 make e2e
 ```
 
-One more e2e test registers a real runner in an organization and checks its metrics. It only runs when `E2E_GITHUB_TOKEN`, `E2E_GITHUB_ORG` and `E2E_GITHUB_REPO` are set, and needs Docker. The `e2e-real-runner` workflow runs it every week.
+### Running the e2e test with a real runner
 
-- The token is a fine-grained token of the organization with write access to `Self-hosted runners` (organization) and `Actions` (the repository).
-- The repository is a private repository of the organization, with a workflow named `exporter-e2e.yml` on the branch `exporter-e2e`. The workflow runs a short job on the runner given in its `runner` input.
+This test registers a real self-hosted runner in an organization, and checks its metrics while it is idle, busy, offline and removed. It takes about two minutes and removes the runner and the runner group that it creates. CI does not run it, because it needs a token that can register runners.
+
+You need Docker and:
+
+- A private repository in the organization, with [exporter-e2e.yml](./e2e/testdata/exporter-e2e.yml) in `.github/workflows` on a branch named `exporter-e2e`. The workflow keeps the runner busy.
+- A [fine-grained token](https://github.com/settings/personal-access-tokens/new) of the organization with write access to `Self-hosted runners` (organization) and `Actions` (only that repository). Use a short expiration and delete the token when you are done.
+
+```bash
+make e2e-real-runner
+```
+
+It asks for the organization, the repository and the token, and does not show or store the token. You can also set them as `E2E_GITHUB_ORG`, `E2E_GITHUB_REPO` and `E2E_GITHUB_TOKEN`.
 
 ### Manual testing
 

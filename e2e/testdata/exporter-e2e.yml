@@ -1,0 +1,20 @@
+# Keeps a self-hosted runner busy for the e2e tests of the GitHub Actions exporter.
+name: exporter-e2e
+run-name: ${{ inputs.runner }}
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: Label of the runner
+        required: true
+  # GitHub only accepts dispatches on this branch once the workflow has run here.
+  push:
+    branches: [exporter-e2e]
+permissions: {}
+jobs:
+  sleep:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 5
+    steps:
+      - run: sleep 30
