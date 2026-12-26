@@ -1,8 +1,19 @@
-## Unreleased
+## 0.13.0 / 2026-12-26
 
-- Add self-hosted runner metrics for organizations (#14): `actions_runners` and `actions_runners_last_success_timestamp_seconds`. They are off by default, enable them with `--gh.runners-poll-seconds`. The API token needs read access to the self-hosted runners of the organization.
-- Add the `github_api_rate_limit_remaining` metric.
-- Add `--gh.github-api-url` to use another GitHub API, e.g. GitHub Enterprise Server. The exporter reads it from `GITHUB_API_URL` too.
+- Add self-hosted runner metrics for organizations (#322, #324).
+  - `actions_runners` is the number of runners by runner group, status (online or offline) and busy state. `actions_runners_last_success_timestamp_seconds` is the time of the last successful poll.
+  - They are off by default, enable them with `--gh.runners-poll-seconds` (`RUNNERS_POLL_SECONDS`). The API token needs read access to the self-hosted runners of the organization.
+  - Each poll makes at least one API request per runner group, so organizations with many groups need a longer interval.
+- Add the `github_api_rate_limit_remaining` metric (#322).
+- Add `--gh.github-api-url` (`GITHUB_API_URL`) to use another GitHub API, e.g. GitHub Enterprise Server. It applies to the billing and the self-hosted runner metrics (#322).
+- Helm chart 0.6.1: `deployment.affinity` and `deployment.tolerations` are no longer ignored. They take precedence over the top-level `affinity` and `tolerations`, which still work (#321).
+- Retry publishing the Helm chart to `ghcr.io` (#323).
+
+## 0.12.0 / 2026-12-06
+
+- Add `--metrics.omit-branch-label` (`GITHUB_METRICS_OMIT_BRANCH`) to drop the `branch` label from the five workflow metrics, which reduces the number of series. It is off by default (#313).
+- Document how to verify the signed images and binaries (#307).
+- Update dependencies (`prometheus/common` 0.74) and the CI tooling.
 
 ## 0.11.0 / 2026-10-09
 
