@@ -26,6 +26,10 @@ type Opts struct {
 	GitHubOrg             string
 	GitHubUser            string
 	BillingAPIPollSeconds int
+	// GitHubAPIURL is the base URL of the GitHub API. Empty means github.com.
+	GitHubAPIURL string
+	// RunnersAPIPollSeconds is the polling interval of the self-hosted runners. 0 disables it.
+	RunnersAPIPollSeconds int
 	// OmitBranchLabel registers the workflow metrics without the branch label.
 	OmitBranchLabel bool
 }
@@ -36,7 +40,7 @@ type Server struct {
 	serverIngress           *http.Server
 	workflowMetricsExporter *WorkflowMetricsExporter
 	billingExporter         *BillingMetricsExporter
-	billingCancel           context.CancelFunc
+	pollCancel              context.CancelFunc
 	opts                    Opts
 }
 
@@ -48,14 +52,19 @@ func NewServer(logger *slog.Logger, opts Opts) *Server {
 	}
 
 	billingExporter := NewBillingMetricsExporter(logger, opts)
-	billingCtx, billingCancel := context.WithCancel(context.Background())
-	err := billingExporter.StartOrgBilling(billingCtx)
+	pollCtx, pollCancel := context.WithCancel(context.Background())
+	err := billingExporter.StartOrgBilling(pollCtx)
 	if err != nil {
 		logger.Info("not exporting org billing", "reason", err)
 	}
-	err = billingExporter.StartUserBilling(billingCtx)
+	err = billingExporter.StartUserBilling(pollCtx)
 	if err != nil {
 		logger.Info("not exporting user billing", "reason", err)
+	}
+
+	err = NewRunnerMetricsExporter(logger, opts).StartOrgRunners(pollCtx)
+	if err != nil {
+		logger.Info("not exporting org runners", "reason", err)
 	}
 
 	muxIngress := http.NewServeMux()
@@ -71,7 +80,7 @@ func NewServer(logger *slog.Logger, opts Opts) *Server {
 		serverIngress:           httpServerIngress,
 		workflowMetricsExporter: workflowExporter,
 		billingExporter:         billingExporter,
-		billingCancel:           billingCancel,
+		pollCancel:              pollCancel,
 		opts:                    opts,
 	}
 
@@ -109,7 +118,7 @@ func (s *Server) Serve(_ context.Context) error {
 }
 
 func (s *Server) Shutdown(ctx context.Context) error {
-	s.billingCancel()
+	s.pollCancel()
 
 	err := s.serverMetrics.Shutdown(ctx)
 	if err != nil {

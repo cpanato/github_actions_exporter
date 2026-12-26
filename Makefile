@@ -12,6 +12,11 @@ test:
 	@echo ">> running all tests"
 	GO111MODULE=on go test -race  ./...
 
+.PHONY: e2e
+e2e:
+	@echo ">> running the e2e tests against a fake GitHub API"
+	go test -count=1 -v ./e2e/...
+
 .PHONY: build
 build:
 	go build -o github-actions-exporter .
