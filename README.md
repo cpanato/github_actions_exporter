@@ -54,7 +54,7 @@ Self-hosted runner metrics, only exported with `--gh.runners-poll-seconds`, `--g
 
 The token needs read access to the self-hosted runners of the organization: the `Self-hosted runners` organization permission for fine-grained tokens and GitHub Apps, or the `admin:org` scope for classic tokens.
 
-Each poll makes one request per 100 runners and one per 100 runner groups. For example, 1,000 runners polled every 60 seconds use about 660 requests per hour of the token's rate limit.
+Each poll lists the runner groups and then the runners of each group, so it makes one request per group, plus one for the list of groups. Groups with more than 100 runners need one request per 100 runners. For example, 10 groups polled every 60 seconds use about 660 requests per hour of the token's rate limit.
 
 GitHub API metrics:
 

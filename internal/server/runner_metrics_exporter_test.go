@@ -18,7 +18,7 @@ import (
 
 const (
 	groupsPath  = "/orgs/test-org/actions/runner-groups"
-	runnersPath = "/orgs/test-org/actions/runners"
+	runnersPath = groupsPath + "/1/runners"
 )
 
 func newTestRunnerExporter(t *testing.T, handler http.Handler) *RunnerMetricsExporter {
@@ -54,22 +54,21 @@ func runnersValue(group, status, busy string) float64 {
 func Test_RunnerMetricsExporter_collectOrgRunners(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc(groupsPath, respond(`{"total_count":2,"runner_groups":[{"id":1,"name":"Default"},{"id":2,"name":"empty"}]}`))
+	mux.HandleFunc(groupsPath+"/2/runners", respond(`{"total_count":0,"runners":[]}`))
 	mux.HandleFunc(runnersPath, func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "Bearer token", r.Header.Get("Authorization"))
 		assert.Equal(t, "100", r.URL.Query().Get("per_page"))
 		w.Header().Set("X-RateLimit-Remaining", "4321")
 		w.Header().Set("X-RateLimit-Resource", "core")
 		if r.URL.Query().Get("page") == "2" {
-			_, _ = w.Write([]byte(`{"total_count":5,"runners":[
-				{"id":4,"runner_group_id":1,"status":"offline","busy":false},
-				{"id":5,"runner_group_id":99,"status":"online","busy":false}]}`))
+			_, _ = w.Write([]byte(`{"total_count":4,"runners":[{"id":4,"status":"offline","busy":false}]}`))
 			return
 		}
 		w.Header().Set("Link", fmt.Sprintf(`<http://%s%s?page=2>; rel="next"`, r.Host, runnersPath))
-		_, _ = w.Write([]byte(`{"total_count":5,"runners":[
-			{"id":1,"runner_group_id":1,"status":"online","busy":false},
-			{"id":2,"runner_group_id":1,"status":"online","busy":false},
-			{"id":3,"runner_group_id":1,"status":"online","busy":true}]}`))
+		_, _ = w.Write([]byte(`{"total_count":4,"runners":[
+			{"id":1,"status":"online","busy":false},
+			{"id":2,"status":"online","busy":false},
+			{"id":3,"status":"online","busy":true}]}`))
 	})
 	exporter := newTestRunnerExporter(t, mux)
 
@@ -78,14 +77,10 @@ func Test_RunnerMetricsExporter_collectOrgRunners(t *testing.T) {
 	require.NoError(t, testutil.CollectAndCompare(actionsRunners, strings.NewReader(`
 # HELP actions_runners Number of self-hosted runners by runner group and state.
 # TYPE actions_runners gauge
-actions_runners{busy="false",enterprise="",org="test-org",runner_group="99",status="offline"} 0
-actions_runners{busy="false",enterprise="",org="test-org",runner_group="99",status="online"} 1
 actions_runners{busy="false",enterprise="",org="test-org",runner_group="Default",status="offline"} 1
 actions_runners{busy="false",enterprise="",org="test-org",runner_group="Default",status="online"} 2
 actions_runners{busy="false",enterprise="",org="test-org",runner_group="empty",status="offline"} 0
 actions_runners{busy="false",enterprise="",org="test-org",runner_group="empty",status="online"} 0
-actions_runners{busy="true",enterprise="",org="test-org",runner_group="99",status="offline"} 0
-actions_runners{busy="true",enterprise="",org="test-org",runner_group="99",status="online"} 0
 actions_runners{busy="true",enterprise="",org="test-org",runner_group="Default",status="offline"} 0
 actions_runners{busy="true",enterprise="",org="test-org",runner_group="Default",status="online"} 1
 actions_runners{busy="true",enterprise="",org="test-org",runner_group="empty",status="offline"} 0
@@ -100,6 +95,7 @@ func Test_RunnerMetricsExporter_collectOrgRunners_DropsRemovedGroups(t *testing.
 	mux := http.NewServeMux()
 	mux.HandleFunc(groupsPath, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(groups)) })
 	mux.HandleFunc(runnersPath, respond(`{"runners":[]}`))
+	mux.HandleFunc(groupsPath+"/2/runners", respond(`{"runners":[]}`))
 	exporter := newTestRunnerExporter(t, mux)
 
 	exporter.collectOrgRunners(t.Context())
@@ -145,7 +141,7 @@ func Test_RunnerMetricsExporter_collectOrgRunners_APIErrorKeepsMetrics(t *testin
 func Test_RunnerMetricsExporter_StartOrgRunners_PollsAtStartAndStops(t *testing.T) {
 	var polls atomic.Int32
 	mux := http.NewServeMux()
-	mux.HandleFunc(groupsPath, respond(`{"runner_groups":[]}`))
+	mux.HandleFunc(groupsPath, respond(`{"runner_groups":[{"id":1,"name":"Default"}]}`))
 	mux.HandleFunc(runnersPath, func(w http.ResponseWriter, _ *http.Request) {
 		polls.Add(1)
 		_, _ = w.Write([]byte(`{"runners":[]}`))
