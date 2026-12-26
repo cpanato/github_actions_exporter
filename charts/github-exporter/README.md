@@ -1,6 +1,6 @@
 # github-exporter
 
-![Version: 0.7.0](https://img.shields.io/badge/Version-0.7.0-informational?style=flat-square) ![AppVersion: 0.13.0](https://img.shields.io/badge/AppVersion-0.13.0-informational?style=flat-square)
+![Version: 0.8.0](https://img.shields.io/badge/Version-0.8.0-informational?style=flat-square) ![AppVersion: 0.14.0](https://img.shields.io/badge/AppVersion-0.14.0-informational?style=flat-square)
 
 GitHub exporter
 
@@ -16,15 +16,16 @@ GitHub exporter
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
+| config.enterprise | string | `""` | Slug of the enterprise to collect the self-hosted runner metrics for. Needs `runnersPollSeconds` and a classic GitHub token with the `manage_runners:enterprise` scope. |
 | config.omitBranchLabel | bool | `false` | Omit the branch label from workflow metrics to reduce series cardinality. |
 | config.org | string | `""` |  |
 | config.pollSeconds | int | `30` |  |
-| config.runnersPollSeconds | int | `0` | Seconds between polls of the self-hosted runners of the organization. 0 disables it. The GitHub token needs read access to the self-hosted runners. |
+| config.runnersPollSeconds | int | `0` | Seconds between polls of the self-hosted runners of the organization and the enterprise. 0 disables it. The GitHub token needs read access to the self-hosted runners. |
 | deployment.affinity | object | `{}` |  |
-| deployment.image.digest | string | `"sha256:3bdeb2f1b6941041620cb7f7d663a2291a7172c71b751b0d0b8e90bea9923f38"` |  |
+| deployment.image.digest | string | `"sha256:220a848229c0394c1a59654f9568749d6bfaceb1130b200ffcd4cbdf2f55af37"` |  |
 | deployment.image.pullPolicy | string | `"IfNotPresent"` |  |
 | deployment.image.repository | string | `"ghcr.io/cpanato/github_actions_exporter"` |  |
-| deployment.image.tag | string | `"v0.13.0"` |  |
+| deployment.image.tag | string | `"v0.14.0"` |  |
 | deployment.nodeSelector | object | `{}` |  |
 | deployment.podAnnotations | object | `{}` |  |
 | deployment.podLabels | object | `{}` |  |

@@ -1,5 +1,6 @@
 config:
   org: "fake-honk"
+  enterprise: "fake-enterprise"
   runnersPollSeconds: 60
 
 secret:
