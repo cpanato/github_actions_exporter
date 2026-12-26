@@ -17,6 +17,11 @@ e2e:
 	@echo ">> running the e2e tests against a fake GitHub API"
 	go test -count=1 -v ./e2e/...
 
+.PHONY: e2e-real-runner
+e2e-real-runner:
+	@echo ">> running the e2e test with a real self-hosted runner"
+	./e2e/real-runner.sh
+
 .PHONY: build
 build:
 	go build -o github-actions-exporter .

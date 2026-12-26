@@ -1,4 +1,4 @@
-// Package e2e runs the exporter binary against a fake GitHub API.
+// Package e2e runs the exporter binary against a fake GitHub API, and optionally the real one.
 package e2e
 
 import (
@@ -22,6 +22,7 @@ import (
 
 const (
 	apiToken = "e2e-token"
+	fakeOrg  = "e2e-org"
 	waitFor  = 15 * time.Second
 	tick     = 100 * time.Millisecond
 )
@@ -95,12 +96,24 @@ func (f *fakeGitHub) calls() (runners, billing int) {
 	return f.runnerCalls, f.billingCalls
 }
 
-// startExporter runs the binary and returns the URL of its metrics.
-func startExporter(t *testing.T, gh *fakeGitHub, args ...string) string {
+// start serves the fake API and returns its URL.
+func (f *fakeGitHub) start(t *testing.T) string {
 	t.Helper()
 
-	api := httptest.NewServer(gh)
-	t.Cleanup(api.Close)
+	api := httptest.NewServer(f)
+	t.Cleanup(func() {
+		api.Close()
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		assert.Zero(t, f.unauthorized)
+		assert.Empty(t, f.unknownRoutes)
+	})
+	return api.URL + "/api/v3"
+}
+
+// startExporter runs the binary and returns the URL of its metrics.
+func startExporter(t *testing.T, apiURL, token, org string, args ...string) string {
+	t.Helper()
 
 	bin := filepath.Join(t.TempDir(), "exporter")
 	out, err := exec.Command("go", "build", "-o", bin, "..").CombinedOutput()
@@ -110,14 +123,13 @@ func startExporter(t *testing.T, gh *fakeGitHub, args ...string) string {
 	cmd := exec.Command(bin, append([]string{
 		"--web.listen-address=" + metricsAddr,
 		"--web.listen-address-ingress=" + freeAddr(t),
-		"--gh.github-org=e2e-org",
-		"--gh.billing-poll-seconds=1",
+		"--gh.github-org=" + org,
 	}, args...)...)
 	// The environment is not inherited, as it could configure the exporter.
 	cmd.Env = []string{
 		"GITHUB_WEBHOOK_TOKEN=e2e-secret",
-		"GITHUB_API_TOKEN=" + apiToken,
-		"GITHUB_API_URL=" + api.URL + "/api/v3",
+		"GITHUB_API_TOKEN=" + token,
+		"GITHUB_API_URL=" + apiURL,
 	}
 	var logs bytes.Buffer
 	cmd.Stdout = &logs
@@ -132,11 +144,6 @@ func startExporter(t *testing.T, gh *fakeGitHub, args ...string) string {
 		if t.Failed() {
 			t.Logf("exporter logs:\n%s", logs.String())
 		}
-
-		gh.mu.Lock()
-		defer gh.mu.Unlock()
-		assert.Zero(t, gh.unauthorized)
-		assert.Empty(t, gh.unknownRoutes)
 	})
 
 	return "http://" + metricsAddr + "/metrics"
@@ -165,10 +172,10 @@ func scrape(url string) string {
 	return string(body)
 }
 
-// runnersMetrics renders the expected samples of the Default group.
-func runnersMetrics(idle, busy, offline string) []string {
+// runnersMetrics renders the expected samples of a runner group.
+func runnersMetrics(org, group, idle, busy, offline string) []string {
 	sample := func(busy, status, value string) string {
-		return `actions_runners{busy="` + busy + `",enterprise="",org="e2e-org",runner_group="Default",status="` + status + `"} ` + value + "\n"
+		return `actions_runners{busy="` + busy + `",enterprise="",org="` + org + `",runner_group="` + group + `",status="` + status + `"} ` + value + "\n"
 	}
 	return []string{
 		sample("false", "online", idle),
@@ -177,7 +184,7 @@ func runnersMetrics(idle, busy, offline string) []string {
 	}
 }
 
-func waitForMetrics(t *testing.T, url, step string, want []string) {
+func waitForMetrics(t *testing.T, url string, timeout time.Duration, step string, want []string) {
 	t.Helper()
 	require.Eventually(t, func() bool {
 		got := scrape(url)
@@ -187,26 +194,27 @@ func waitForMetrics(t *testing.T, url, step string, want []string) {
 			}
 		}
 		return true
-	}, waitFor, tick, "%s: want %v", step, want)
+	}, timeout, tick, "%s: want %v", step, want)
+	t.Logf("%s: ok", step)
 }
 
 func Test_RunnerLifecycle(t *testing.T) {
 	r := runner{ID: 1, Name: "runner-1", OS: "Linux", Status: "online"}
 	gh := &fakeGitHub{runners: []runner{r}}
-	url := startExporter(t, gh, "--gh.runners-poll-seconds=1")
+	url := startExporter(t, gh.start(t), apiToken, fakeOrg, "--gh.runners-poll-seconds=1", "--gh.billing-poll-seconds=1")
 
-	waitForMetrics(t, url, "idle", runnersMetrics("1", "0", "0"))
+	waitForMetrics(t, url, waitFor, "idle", runnersMetrics(fakeOrg, "Default", "1", "0", "0"))
 	metrics := scrape(url)
 	assert.Contains(t, metrics, `github_api_rate_limit_remaining{resource="core"} 4999`)
 	assert.Contains(t, metrics, `actions_runners_last_success_timestamp_seconds{enterprise="",org="e2e-org"}`)
 
 	r.Busy = true
 	gh.set(false, r)
-	waitForMetrics(t, url, "busy", runnersMetrics("0", "1", "0"))
+	waitForMetrics(t, url, waitFor, "busy", runnersMetrics(fakeOrg, "Default", "0", "1", "0"))
 
 	r.Busy, r.Status = false, "offline"
 	gh.set(false, r)
-	waitForMetrics(t, url, "offline", runnersMetrics("0", "0", "1"))
+	waitForMetrics(t, url, waitFor, "offline", runnersMetrics(fakeOrg, "Default", "0", "0", "1"))
 
 	// While the API fails, the last values stay.
 	gh.set(true)
@@ -215,15 +223,15 @@ func Test_RunnerLifecycle(t *testing.T) {
 		calls, _ := gh.calls()
 		return calls >= before+2
 	}, waitFor, tick, "the exporter should keep polling")
-	waitForMetrics(t, url, "API failing", runnersMetrics("0", "0", "1"))
+	waitForMetrics(t, url, waitFor, "API failing", runnersMetrics(fakeOrg, "Default", "0", "0", "1"))
 
 	gh.set(false)
-	waitForMetrics(t, url, "removed", runnersMetrics("0", "0", "0"))
+	waitForMetrics(t, url, waitFor, "removed", runnersMetrics(fakeOrg, "Default", "0", "0", "0"))
 }
 
 func Test_RunnersNotPolledByDefault(t *testing.T) {
 	gh := &fakeGitHub{}
-	url := startExporter(t, gh)
+	url := startExporter(t, gh.start(t), apiToken, fakeOrg, "--gh.billing-poll-seconds=1")
 
 	require.Eventually(t, func() bool {
 		_, billing := gh.calls()
