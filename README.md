@@ -4,6 +4,7 @@ Prometheus exporter exposing [GitHub Actions](https://github.com/features/action
 
 - workflow job and workflow run metrics (durations, queue time, status counts), built from GitHub webhook events
 - GitHub Actions billing metrics (minutes used, paid and per runner type), polled from the GitHub API
+- self-hosted runner metrics (online/offline and idle/busy runners per runner group of an organization), polled from the GitHub API
 
 ## Getting Started
 
@@ -44,6 +45,23 @@ Webhook metrics:
 
 Each branch adds its own series to these metrics, and the exporter keeps them until it restarts. With many short-lived branches (pull requests, merge queue refs) this can add up to a lot of series. Use `--metrics.omit-branch-label` to drop the `branch` label from all five metrics, so every branch of a workflow counts towards the same series.
 
+Self-hosted runner metrics, only exported with `--gh.runners-poll-seconds`, `--gh.github-org` and `--gh.github-api-token`:
+
+| Metric | Type | Labels | Description |
+|--------|------|--------|-------------|
+| `actions_runners` | gauge | `enterprise`, `org`, `runner_group`, `status`, `busy` | Number of self-hosted runners by runner group, `status` (`online`, `offline`) and `busy` (`true`, `false`). States without runners are reported as 0. `enterprise` is always empty for now. |
+| `actions_runners_last_success_timestamp_seconds` | gauge | `enterprise`, `org` | Unix time of the last successful poll. When a poll fails, `actions_runners` keeps its last values. |
+
+The token needs read access to the self-hosted runners of the organization: the `Self-hosted runners` organization permission for fine-grained tokens and GitHub Apps, or the `admin:org` scope for classic tokens.
+
+Each poll makes one request per 100 runners and one per 100 runner groups. For example, 1,000 runners polled every 60 seconds use about 660 requests per hour of the token's rate limit.
+
+GitHub API metrics:
+
+| Metric | Type | Labels | Description |
+|--------|------|--------|-------------|
+| `github_api_rate_limit_remaining` | gauge | `resource` | Requests left in the current rate limit window, as of the last API response. |
+
 ### Example queries
 
 Time a job waits for a runner (queued until started) per runner group, useful to compare how fast runner groups pick up jobs:
@@ -60,6 +78,18 @@ sum by (runner_group) (rate(workflow_job_duration_seconds_count{state="queued"}[
 histogram_quantile(0.95, sum by (le, runner_group) (rate(workflow_job_duration_seconds_bucket{state="queued"}[5m])))
 ```
 
+Runner groups without an idle runner:
+
+```promql
+sum by (org, runner_group) (actions_runners{status="online", busy="false"}) == 0
+```
+
+Runner metrics that were not updated for 10 minutes:
+
+```promql
+time() - actions_runners_last_success_timestamp_seconds > 600
+```
+
 ### Flags
 
 | Flag | Environment variable | Default | Description |
@@ -69,10 +99,12 @@ histogram_quantile(0.95, sum by (le, runner_group) (rate(workflow_job_duration_s
 | `--web.telemetry-path` | | `/metrics` | Path under which to expose metrics. |
 | `--web.gh-webhook-path` | | `/gh_event` | Path that will be called by the GitHub webhook. |
 | `--gh.github-webhook-token` | `GITHUB_WEBHOOK_TOKEN` | | GitHub webhook secret (required). |
-| `--gh.github-api-token` | `GITHUB_API_TOKEN` | | GitHub API token, only needed for the billing metrics. |
-| `--gh.github-org` | `GITHUB_ORG` | | GitHub organization to collect the billing metrics for. |
+| `--gh.github-api-token` | `GITHUB_API_TOKEN` | | GitHub API token, only needed for the billing and self-hosted runner metrics. |
+| `--gh.github-org` | `GITHUB_ORG` | | GitHub organization to collect the billing and self-hosted runner metrics for. |
 | `--gh.github-user` | | | GitHub user to collect the billing metrics for. |
 | `--gh.billing-poll-seconds` | `BILLING_POLL_SECONDS` | `5` | Frequency at which to poll the billing API. |
+| `--gh.github-api-url` | `GITHUB_API_URL` | `https://api.github.com/` | Base URL of the GitHub API, e.g. `https://github.example.com/api/v3/` for GitHub Enterprise Server. |
+| `--gh.runners-poll-seconds` | `RUNNERS_POLL_SECONDS` | `0` | Frequency at which to poll the self-hosted runners API, e.g. `60`. `0` disables it. |
 | `--metrics.omit-branch-label` | `GITHUB_METRICS_OMIT_BRANCH` | `false` | Omit the `branch` label from the webhook metrics. |
 | `--log.level` | | `info` | Only log messages with the given severity or above (`debug`, `info`, `warn`, `error`). |
 | `--log.format` | | `logfmt` | Output format of log messages (`logfmt`, `json`). |
@@ -157,6 +189,14 @@ The same works for `checksums.txt` and its `checksums.txt.sigstore.json`.
 
 ```bash
 make test
+```
+
+### Running e2e tests
+
+These run the exporter binary against a fake GitHub API, so they need no token. `make test` runs them too.
+
+```bash
+make e2e
 ```
 
 ### Manual testing

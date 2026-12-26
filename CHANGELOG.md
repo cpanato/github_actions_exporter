@@ -1,3 +1,9 @@
+## Unreleased
+
+- Add self-hosted runner metrics for organizations (#14): `actions_runners` and `actions_runners_last_success_timestamp_seconds`. They are off by default, enable them with `--gh.runners-poll-seconds`. The API token needs read access to the self-hosted runners of the organization.
+- Add the `github_api_rate_limit_remaining` metric.
+- Add `--gh.github-api-url` to use another GitHub API, e.g. GitHub Enterprise Server. The exporter reads it from `GITHUB_API_URL` too.
+
 ## 0.11.0 / 2026-10-09
 
 **Breaking / action required**

@@ -18,12 +18,7 @@ type BillingMetricsExporter struct {
 }
 
 func NewBillingMetricsExporter(logger *slog.Logger, opts Opts) *BillingMetricsExporter {
-	var clientOpts []github.ClientOptionsFunc
-	// WithAuthToken rejects empty tokens; billing polling is disabled without one anyway.
-	if opts.GitHubAPIToken != "" {
-		clientOpts = append(clientOpts, github.WithAuthToken(opts.GitHubAPIToken))
-	}
-	client, err := github.NewClient(clientOpts...)
+	client, err := newGitHubClient(opts)
 	if err != nil {
 		logger.Error("failed to create the GitHub client for billing", "err", err)
 	}

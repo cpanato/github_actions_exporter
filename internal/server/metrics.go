@@ -34,6 +34,28 @@ var (
 	},
 		[]string{"org", "user", "host_type"},
 	)
+
+	// The enterprise label is always empty: only organizations are polled.
+	actionsRunners = prometheus.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "actions_runners",
+		Help: "Number of self-hosted runners by runner group and state.",
+	},
+		[]string{"enterprise", "org", "runner_group", "status", "busy"},
+	)
+
+	actionsRunnersLastSuccess = prometheus.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "actions_runners_last_success_timestamp_seconds",
+		Help: "Unix time of the last successful poll of the self-hosted runners.",
+	},
+		[]string{"enterprise", "org"},
+	)
+
+	githubAPIRateLimitRemaining = prometheus.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "github_api_rate_limit_remaining",
+		Help: "Requests left in the current GitHub API rate limit window, as of the last API response.",
+	},
+		[]string{"resource"},
+	)
 )
 
 func init() {
@@ -42,6 +64,9 @@ func init() {
 	prometheus.MustRegister(includedMinutesUsedActions)
 	prometheus.MustRegister(totalPaidMinutesActions)
 	prometheus.MustRegister(totalMinutesUsedByHostTypeActions)
+	prometheus.MustRegister(actionsRunners)
+	prometheus.MustRegister(actionsRunnersLastSuccess)
+	prometheus.MustRegister(githubAPIRateLimitRemaining)
 }
 
 type WorkflowObserver interface {
