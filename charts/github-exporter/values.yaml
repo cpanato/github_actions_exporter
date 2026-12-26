@@ -8,10 +8,13 @@ labels: {}
 
 config:
   org: ""
+  # -- Slug of the enterprise to collect the self-hosted runner metrics for. Needs `runnersPollSeconds`
+  # and a classic GitHub token with the `manage_runners:enterprise` scope.
+  enterprise: ""
   pollSeconds: 30
   # -- Omit the branch label from workflow metrics to reduce series cardinality.
   omitBranchLabel: false
-  # -- Seconds between polls of the self-hosted runners of the organization. 0 disables it.
+  # -- Seconds between polls of the self-hosted runners of the organization and the enterprise. 0 disables it.
   # The GitHub token needs read access to the self-hosted runners.
   runnersPollSeconds: 0
 
@@ -24,8 +27,8 @@ deployment:
   replicaCount: 1
   image:
     repository: ghcr.io/cpanato/github_actions_exporter
-    tag: v0.13.0
-    digest: sha256:3bdeb2f1b6941041620cb7f7d663a2291a7172c71b751b0d0b8e90bea9923f38
+    tag: v0.14.0
+    digest: sha256:220a848229c0394c1a59654f9568749d6bfaceb1130b200ffcd4cbdf2f55af37
     pullPolicy: IfNotPresent
 
   podLabels: {}
