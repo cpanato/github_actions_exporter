@@ -2,6 +2,18 @@ apiVersion: v1
 entries:
   github-exporter:
   - apiVersion: v1
+    appVersion: 0.14.0
+    created: "2026-12-26T17:06:24.744814299Z"
+    description: GitHub exporter
+    digest: c97c507af460c31daf111d5928490feac7c8efb0c0db27670d2edb2edb53961b
+    home: https://github.com/cpanato/github_actions_exporter
+    maintainers:
+    - name: cpanato
+    name: github-exporter
+    urls:
+    - https://github.com/cpanato/github_actions_exporter/releases/download/github-exporter-0.8.0/github-exporter-0.8.0.tgz
+    version: 0.8.0
+  - apiVersion: v1
     appVersion: 0.13.0
     created: "2026-12-26T15:27:42.364160102Z"
     description: GitHub exporter
@@ -97,4 +109,4 @@ entries:
     urls:
     - https://github.com/cpanato/github_actions_exporter/releases/download/github-exporter-0.1.0/github-exporter-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-26T15:27:42.364190227Z"
+generated: "2026-12-26T17:06:24.744854144Z"
