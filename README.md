@@ -199,6 +199,11 @@ These run the exporter binary against a fake GitHub API, so they need no token. 
 make e2e
 ```
 
+One more e2e test registers a real runner in an organization and checks its metrics. It only runs when `E2E_GITHUB_TOKEN`, `E2E_GITHUB_ORG` and `E2E_GITHUB_REPO` are set, and needs Docker. The `e2e-real-runner` workflow runs it every week.
+
+- The token is a fine-grained token of the organization with write access to `Self-hosted runners` (organization) and `Actions` (the repository).
+- The repository is a private repository of the organization, with a workflow named `exporter-e2e.yml` on the branch `exporter-e2e`. The workflow runs a short job on the runner given in its `runner` input.
+
 ### Manual testing
 
 ```bash
