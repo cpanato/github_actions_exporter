@@ -1,6 +1,10 @@
-## Unreleased
+## 0.14.0 / 2026-12-26
 
-- Add self-hosted runner metrics for enterprises (#14), with `--gh.github-enterprise` (`GITHUB_ENTERPRISE`). The API token must be a classic token with the `manage_runners:enterprise` scope.
+- Add self-hosted runner metrics for enterprises, with `--gh.github-enterprise` (`GITHUB_ENTERPRISE`) (#328).
+  - They use the same metrics as the organizations, with the `enterprise` label set and `org` empty.
+  - The API token must be a classic token with the `manage_runners:enterprise` scope.
+- Helm chart 0.7.0: use the v0.13.0 image and add `config.runnersPollSeconds` to enable the self-hosted runner metrics (#326).
+- Add `make e2e-real-runner`, an e2e test with a real self-hosted runner (#327).
 
 ## 0.13.0 / 2026-12-26
 
